@@ -16,6 +16,7 @@ from nerajob.scrapers.sample import SampleScraper
 from nerajob.scrapers.smartrecruiters import SmartRecruitersScraper
 from nerajob.scrapers.themuse import TheMuseScraper
 from nerajob.scrapers.weworkremotely import WeWorkRemotelyScraper
+from nerajob.scrapers.usajobs import USAJobsScraper
 
 
 def available_scrapers() -> dict[str, BaseScraper]:
@@ -35,10 +36,12 @@ def available_scrapers() -> dict[str, BaseScraper]:
     Findwork: live public API; set NERAJOB_FINDWORK_API_TOKEN env var to use live mode.
               Without token, returns deterministic offline fixtures.
               Set NERAJOB_FINDWORK_OFFLINE=1 to force offline even with token.
-    Adzuna: live public API; set ADZUNA_APP_ID + ADZUNA_APP_KEY env vars.
-            Without credentials, returns deterministic offline fixtures.
-            Set NERAJOB_ADZUNA_OFFLINE=1 to force offline even with credentials.
-    """
+     Adzuna: live public API; set ADZUNA_APP_ID + ADZUNA_APP_KEY env vars.
+             Without credentials, returns deterministic offline fixtures.
+             Set NERAJOB_ADZUNA_OFFLINE=1 to force offline even with credentials.
+     USAJOBS: live public API; set USAJOBS_API_KEY + USAJOBS_EMAIL env vars.
+              Without credentials, returns deterministic offline fixtures.
+     """
     scrapers: list[BaseScraper] = [
         SampleScraper(),
         RemoteOKScraper(),
@@ -53,6 +56,7 @@ def available_scrapers() -> dict[str, BaseScraper]:
         SmartRecruitersScraper(),
         FindworkScraper(),
         AdzunaScraper(),
+        USAJobsScraper(),
     ]
     return {s.name: s for s in scrapers}
 
