@@ -48,8 +48,8 @@ def configure_cmd(
     Saves a scan preset so subsequent `nerajob scan` automatically applies these defaults.
     Equivalent to `nerajob profile preset`, but with sensible defaults (remote-only=True).
     """
-    from nerajob.storage import load_profile, save_scan_preset
     from nerajob.models import ScanPreset
+    from nerajob.storage import load_profile, save_scan_preset
     
     preset = ScanPreset(
         remote_only=remote_only,
