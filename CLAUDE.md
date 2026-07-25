@@ -1,7 +1,6 @@
-
 ## CLI usage
 
-- `nerajob configure` — interactive quick-set for defaults (remote-only, skill filters)
+- `nerajob configure` — quick-set defaults (remote-only, skill filters)
 - `nerajob profile preset` — fine-grained preset control
 - `nerajob scan -q <query>` — scan with presets auto-loaded
 
