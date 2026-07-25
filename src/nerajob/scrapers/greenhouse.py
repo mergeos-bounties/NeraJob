@@ -69,7 +69,7 @@ class GreenhouseScraper(BaseScraper):
         url = f"{GREENHOUSE_API_BASE}/{board_token}/jobs"
         try:
             data = self.http_get(url)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return []
         jobs_raw = data.get("jobs", [])
 
