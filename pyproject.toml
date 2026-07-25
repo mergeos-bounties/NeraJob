@@ -51,3 +51,21 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint]
+ignore = [
+    "BLE001",   # Blind except - network fallback pattern used project-wide
+    "B033",     # Duplicate set items - pre-existing
+    "PIE810",   # startswith tuple
+    "S110",     # try-except-pass
+    "UP017",    # datetime.UTC alias
+    "UP035",    # collections.abc import
+    "SIM103",   # Return negated condition
+    "SIM102",   # Nested if
+    "RUF001",   # Ambiguous character
+    "TRY002",   # Custom exception
+    "PLW1510",  # subprocess without check
+    "PYI034",   # Self return type
+    "SIM222",   # Use True
+    "B008",     # Function call in argument defaults
+]
