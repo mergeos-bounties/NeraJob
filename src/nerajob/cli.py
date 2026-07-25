@@ -34,6 +34,43 @@ app.add_typer(app_app, name="app")
 console = Console()
 
 
+@app.command("configure")
+def configure_cmd(
+    remote_only: bool = typer.Option(True, "--remote-only/--no-remote-only", help="Filter to remote-only jobs by default"),
+    skill_filters: str = typer.Option("", "--skills", help="Comma-separated default skill filters (e.g. python,go)"),
+    min_score: float = typer.Option(0.0, "--min-score", min=0.0, max=100.0, help="Minimum match score"),
+    min_salary: int = typer.Option(0, "--min-salary", help="Minimum annual salary"),
+    max_results: int = typer.Option(20, "--max-results", min=1, max=200, help="Default max results per scan"),
+) -> None:
+    """Quick-set your default scan preset (remote-only, skill filters, etc.).
+
+
+    Saves a scan preset so subsequent `nerajob scan` automatically applies these defaults.
+    Equivalent to `nerajob profile preset`, but with sensible defaults (remote-only=True).
+    """
+    from nerajob.storage import load_profile, save_scan_preset
+    from nerajob.models import ScanPreset
+    
+    preset = ScanPreset(
+        remote_only=remote_only,
+        skill_filters=[s.strip() for s in skill_filters.split(",") if s.strip()],
+        min_score=min_score,
+        min_salary=min_salary,
+        max_results=max_results,
+    )
+    path = save_scan_preset(preset)
+    
+    # Also hint to init profile if not yet created
+    existing = load_profile()
+    if not existing:
+        console.print("[yellow]No profile yet. Run: nerajob profile init[/yellow]")
+    
+    console.print("[green]Scan preset saved:[/green]")
+    console.print_json(preset.model_dump_json(indent=2))
+    console.print(f"\nSaved to: {path}")
+    console.print("[dim]Tip: run `nerajob scan -q python` to test with these defaults.[/dim]")
+
+
 @app.callback()
 def main() -> None:
     """NeraJob CLI."""
