@@ -4,7 +4,13 @@ import json
 from pathlib import Path
 from typing import Iterable
 
-from nerajob.config import APPLICATIONS_DIR, JOBS_PATH, PROFILE_PATH, SCAN_PRESET_PATH
+from nerajob.config import (
+    APPLICATIONS_DIR,
+    JOBS_PATH,
+    PROFILE_PATH,
+    SCAN_PRESET_PATH,
+    SCAN_PRESETS_PATH,
+)
 from nerajob.models import ApplicationPackage, Education, Experience, JobPosting, Profile, ScanPreset, utc_now_iso
 
 
@@ -82,13 +88,30 @@ def get_job(job_id: str) -> JobPosting | None:
     return None
 
 
-def load_scan_preset() -> ScanPreset:
-    return ScanPreset.model_validate(_read_json(SCAN_PRESET_PATH, {}))
+def load_scan_presets() -> dict[str, ScanPreset]:
+    raw = _read_json(SCAN_PRESETS_PATH, {})
+    if not raw and SCAN_PRESET_PATH.exists():
+        legacy = ScanPreset.model_validate(_read_json(SCAN_PRESET_PATH, {}))
+        raw = {legacy.name: legacy.model_dump()}
+    return {name: ScanPreset.model_validate({**data, "name": name}) for name, data in raw.items()}
 
 
-def save_scan_preset(preset: ScanPreset) -> Path:
-    _write_json(SCAN_PRESET_PATH, preset.model_dump())
-    return SCAN_PRESET_PATH
+def save_scan_presets(presets: dict[str, ScanPreset]) -> Path:
+    payload = {name: preset.model_dump() for name, preset in sorted(presets.items())}
+    _write_json(SCAN_PRESETS_PATH, payload)
+    return SCAN_PRESETS_PATH
+
+
+def load_scan_preset(name: str = "default") -> ScanPreset:
+    presets = load_scan_presets()
+    return presets.get(name, ScanPreset(name=name))
+
+
+def save_scan_preset(preset: ScanPreset, name: str | None = None) -> Path:
+    preset_name = name or preset.name or "default"
+    presets = load_scan_presets()
+    presets[preset_name] = preset.model_copy(update={"name": preset_name})
+    return save_scan_presets(presets)
 
 
 def save_application(package: ApplicationPackage) -> Path:

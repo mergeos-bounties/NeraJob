@@ -6,7 +6,7 @@ from rich.console import Console
 from rich.table import Table
 
 from nerajob import __version__
-from nerajob.match import SKILL_ALIASES, extract_skills_from_text
+from nerajob.match import SKILL_ALIASES, expand_skills, extract_skills_from_text
 from nerajob.apply.assistant import prepare_application
 from nerajob.cv.builder import write_cv_files
 from nerajob.match import DEFAULT_MATCH_WEIGHTS, MatchWeights
@@ -19,7 +19,7 @@ from nerajob.storage import (
     load_applications,
     load_jobs,
     load_profile,
-    load_scan_preset, save_scan_preset,
+    load_scan_preset, load_scan_presets, save_scan_preset,
     save_profile,
     upsert_jobs,
 )
@@ -32,6 +32,12 @@ app.add_typer(profile_app, name="profile")
 app.add_typer(jobs_app, name="jobs")
 app.add_typer(app_app, name="app")
 console = Console()
+
+
+def _skill_filter_matches(job: JobPosting, filters: list[str]) -> bool:
+    expanded = expand_skills(filters)
+    hay = f"{job.title} {job.company} {job.description} {' '.join(job.tags)}".lower()
+    return any(skill and skill in hay for skill in expanded)
 
 
 @app.callback()
@@ -109,13 +115,34 @@ def profile_show() -> None:
 
 @profile_app.command("preset")
 def profile_preset(
+    name: str = typer.Option("default", "--name", "-n", help="Preset name"),
+    list_presets: bool = typer.Option(False, "--list", help="List saved scan presets"),
     remote_only: bool | None = typer.Option(None, "--remote-only", help="Filter to remote jobs by default"),
     skill_filters: str = typer.Option("", "--skills", help="Comma-separated skills to filter on"),
     min_score: float = typer.Option(-1.0, "--min-score", help="Minimum match score (0–100)"),
     min_salary: int = typer.Option(-1, "--min-salary", help="Minimum annual salary"),
     max_results: int = typer.Option(-1, "--max-results", help="Max results per scan"),
 ) -> None:
-    preset = load_scan_preset()
+    if list_presets:
+        presets = load_scan_presets()
+        table = Table(title=f"Scan presets ({len(presets)})")
+        table.add_column("Name")
+        table.add_column("Remote")
+        table.add_column("Skills")
+        table.add_column("Min score")
+        table.add_column("Max results")
+        for preset_name, preset in sorted(presets.items()):
+            table.add_row(
+                preset_name,
+                str(preset.remote_only),
+                ", ".join(preset.skill_filters),
+                str(preset.min_score),
+                str(preset.max_results),
+            )
+        console.print(table)
+        return
+
+    preset = load_scan_preset(name)
     if remote_only is not None:
         preset = preset.model_copy(update={"remote_only": remote_only})
     if skill_filters:
@@ -126,7 +153,7 @@ def profile_preset(
         preset = preset.model_copy(update={"min_salary": min_salary})
     if max_results >= 0:
         preset = preset.model_copy(update={"max_results": max_results})
-    save_scan_preset(preset)
+    save_scan_preset(preset, name=name)
     console.print("[green]Scan preset saved:[/green]")
     console.print_json(preset.model_dump_json(indent=2))
 
@@ -143,6 +170,7 @@ def scan_cmd(
         help=f"Scraper name: {', '.join(sorted(available_scrapers()))}",
     ),
     all_sources: bool = typer.Option(False, "--all", help="Run all registered scrapers"),
+    profile_name: str = typer.Option("default", "--profile", help="Saved scan preset name"),
     remote_only: bool | None = typer.Option(None, "--remote-only/--no-remote-only", help="Keep only remote jobs"),
     skill_filters: str = typer.Option("", "--skills", help="Comma-separated skills to filter on"),
     min_score: float = typer.Option(
@@ -157,7 +185,7 @@ def scan_cmd(
     ),
 ) -> None:
     """Scan job sources and save matches under data/jobs.json."""
-    preset = load_scan_preset()
+    preset = load_scan_preset(profile_name)
     if remote_only is None:
         remote_only = preset.remote_only
     if not skill_filters:
@@ -211,13 +239,7 @@ def scan_cmd(
     if skill_filters:
         filter_skills = [s.strip().lower() for s in skill_filters.split(",") if s.strip()]
         before_s = len(collected)
-        scored = []
-        for job in collected:
-            job_tags = [t.lower() for t in (job.tags or [])]
-            job_skills = (job.description or "").lower()
-            if any(s in job_tags or s in job_skills for s in filter_skills):
-                scored.append(job)
-        collected = scored
+        collected = [job for job in collected if _skill_filter_matches(job, filter_skills)]
         console.print(f"[dim]skill-filters ({','.join(filter_skills)})[/dim] {before_s} → {len(collected)} jobs")
 
     if min_score > 0:
