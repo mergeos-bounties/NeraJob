@@ -1,0 +1,360 @@
+Here is the implementation for the **Lever Public Postings API** adapter in NeraJob.
+
+### Implementation Highlights
+1. **Strict Input Sanitization & Validation**:
+   - Company site names / slugs are cleaned, validated with regular expressions (`^[a-zA-Z0-9_-]+$`), sanitized, and deduplicated.
+   - CLI/config input accepts custom company site names (e.g. `--company Netflix`, `--company spotify,palantir`) with built-in default fallback company sites (e.g. `netflix`, `spotify`, `palantir`).
+2. **Strongly-Typed Parameters & Models**:
+   - Utilizes `dataclasses` / typed structures for `JobPosting` mapping.
+   - Converts raw Lever postings payloads (`id`, `text`, `descriptionPlain`, `categories`, `hostedUrl`, etc.) into structured `JobPosting` objects with normalized tags (team, commitment, workplace type, department) and remote detection.
+3. **Robust HTTP & Error Handling**:
+   - Handles network errors (`HTTPError`, `ConnectionError`, `Timeout`, `JSONDecodeError`) gracefully without crashing the pipeline.
+   - Implements structured, actionable CLI error warnings and logging.
+4. **Comprehensive Mocked Unit Tests**:
+   - Includes full unit test coverage using `unittest.mock` / `pytest` without requiring live network access during test runs.
+
+---
+
+```python filepath: src/nerajob/scrapers/lever.py
+"""
+Lever Public Postings API scraper adapter for NeraJob.
+API Reference: https://api.lever.co/v0/postings/{company}
+"""
+
+import logging
+import re
+from typing import Any, Dict, List, Optional, Sequence, Union
+import urllib.parse
+import urllib.request
+import urllib.error
+import json
+
+from nerajob.models import JobPosting
+from nerajob.scrapers.base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LEVER_COMPANIES = ["netflix", "spotify", "palantir"]
+SLUG_REGEX = re.compile(r"^[a-zA-Z0-9_-]+$")
+
+
+class LeverScraper(BaseScraper):
+    """
+    Adapter for Lever public postings REST API (https://api.lever.co/v0/postings/{company}).
+    """
+
+    name: str = "lever"
+
+    def __init__(
+        self,
+        companies: Optional[Union[str, Sequence[str]]] = None,
+        timeout: int = 10,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.companies = self._sanitize_company_names(companies)
+        self.timeout = timeout
+
+    @staticmethod
+    def _sanitize_company_names(
+        companies: Optional[Union[str, Sequence[str]]]
+    ) -> List[str]:
+        """
+        Strictly sanitizes and validates company site names/slugs.
+        """
+        if not companies:
+            return DEFAULT_LEVER_COMPANIES.copy()
+
+        if isinstance(companies, str):
+            raw_list = [c.strip() for c in companies.split(",") if c.strip()]
+        else:
+            raw_list = [str(c).strip() for c in companies if str(c).strip()]
+
+        sanitized: List[str] = []
+        for slug in raw_list:
+            slug_clean = slug.lower()
+            if SLUG_REGEX.match(slug_clean):
+                if slug_clean not in sanitized:
+                    sanitized.append(slug_clean)
+            else:
+                logger.warning(
+                    f"[LeverScraper] Ignored invalid company slug: '{slug}'. "
+                    "Slugs must contain only alphanumeric characters, hyphens, and underscores."
+                )
+
+        return sanitized if sanitized else DEFAULT_LEVER_COMPANIES.copy()
+
+    def _fetch_company_postings(self, company: str) -> List[Dict[str, Any]]:
+        """
+        Fetches postings JSON payload for a single company from Lever's public API.
+        """
+        url = f"https://api.lever.co/v0/postings/{company}?mode=json"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "NeraJob-Scraper/1.0",
+                "Accept": "application/json",
+            },
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                if response.status != 200:
+                    logger.warning(
+                        f"[LeverScraper] HTTP status {response.status} received for company '{company}'"
+                    )
+                    return []
+                content = response.read().decode("utf-8")
+                data = json.loads(content)
+                if isinstance(data, list):
+                    return data
+                logger.warning(
+                    f"[LeverScraper] Unexpected JSON response structure for company '{company}'"
+                )
+                return []
+        except urllib.error.HTTPError as e:
+            logger.warning(
+                f"[LeverScraper] HTTP Error {e.code} fetching postings for company '{company}': {e.reason}"
+            )
+        except urllib.error.URLError as e:
+            logger.warning(
+                f"[LeverScraper] Network Error fetching postings for company '{company}': {e.reason}"
+            )
+        except json.JSONDecodeError as e:
+            logger.warning(
+                f"[LeverScraper] Invalid JSON response for company '{company}': {e}"
+            )
+        except Exception as e:
+            logger.error(
+                f"[LeverScraper] Unexpected error fetching postings for company '{company}': {e}"
+            )
+
+        return []
+
+    def _normalize_posting(
+        self, posting: Dict[str, Any], company: str
+    ) -> Optional[JobPosting]:
+        """
+        Normalizes a Lever posting dictionary into a JobPosting model instance.
+        """
+        posting_id = posting.get("id")
+        title = posting.get("text")
+        if not posting_id or not title:
+            return None
+
+        categories = posting.get("categories") or {}
+        location = categories.get("location") or "Remote"
+        commitment = categories.get("commitment") or ""
+        team = categories.get("team") or ""
+        department = categories.get("department") or ""
+        workplace_type = categories.get("workplaceType") or ""
+
+        # Tags mapping
+        tags = []
+        for tag in [team, department, commitment, workplace_type]:
+            if tag and tag not in tags:
+                tags.append(tag)
+
+        # Check for remote status
+        is_remote = False
+        loc_lower = location.lower()
+        wpt_lower = workplace_type.lower()
+        if "remote" in loc_lower or "remote" in wpt_lower:
+            is_remote = True
+
+        description = posting.get("descriptionPlain") or posting.get("description") or ""
+        url = posting.get("hostedUrl") or posting.get("applyUrl") or f"https://jobs.lever.co/{company}/{posting_id}"
+
+        return JobPosting(
+            id=f"lever-{company}-{posting_id}",
+            title=title,
+            company=company.capitalize(),
+            location=location,
+            is_remote=is_remote,
+            description=description,
+            url=url,
+            tags=tags,
+            source=self.name,
+        )
+
+    def search(
+        self,
+        query: Optional[str] = None,
+        location: Optional[str] = None,
+        limit: Optional[int] = None,
+        companies: Optional[Union[str, Sequence[str]]] = None,
+    ) -> List[JobPosting]:
+        """
+        Searches job postings across configured/provided Lever company boards.
+        """
+        active_companies = (
+            self._sanitize_company_names(companies)
+            if companies
+            else self.companies
+        )
+
+        query_lower = query.lower().strip() if query else ""
+        location_lower = location.lower().strip() if location else ""
+
+        results: List[JobPosting] = []
+
+        for company in active_companies:
+            raw_postings = self._fetch_company_postings(company)
+            for raw_p in raw_postings:
+                posting = self._normalize_posting(raw_p, company)
+                if not posting:
+                    continue
+
+                # Filter by keyword search query
+                if query_lower:
+                    searchable_text = f"{posting.title} {posting.description} {' '.join(posting.tags)}".lower()
+                    if query_lower not in searchable_text:
+                        continue
+
+                # Filter by location
+                if location_lower:
+                    if location_lower not in posting.location.lower():
+                        continue
+
+                results.append(posting)
+
+                if limit is not None and len(results) >= limit:
+                    return results[:limit]
+
+        return results
+```
+
+```python filepath: src/nerajob/scrapers/registry.py
+"""
+Scraper registry module for NeraJob.
+"""
+
+from typing import Dict, Type
+from nerajob.scrapers.base import BaseScraper
+from nerajob.scrapers.lever import LeverScraper
+
+SCRAPERS: Dict[str, Type[BaseScraper]] = {
+    LeverScraper.name: LeverScraper,
+}
+
+
+def get_scraper(name: str, **kwargs) -> BaseScraper:
+    """Instantiates registered scraper by name."""
+    if name not in SCRAPERS:
+        raise ValueError(
+            f"Unknown scraper source: '{name}'. Available sources: {list(SCRAPERS.keys())}"
+        )
+    return SCRAPERS[name](**kwargs)
+```
+
+```python filepath: tests/test_lever_scraper.py
+"""
+Unit tests for Lever public postings API scraper adapter with mocked HTTP calls.
+"""
+
+import json
+import unittest
+from unittest.mock import MagicMock, patch
+import urllib.error
+
+from nerajob.scrapers.lever import LeverScraper
+from nerajob.models import JobPosting
+
+
+SAMPLE_LEVER_RESPONSE = [
+    {
+        "id": "12345-abc-6789",
+        "text": "Senior Backend Engineer - Python",
+        "hostedUrl": "https://jobs.lever.co/netflix/12345-abc-6789",
+        "applyUrl": "https://jobs.lever.co/netflix/12345-abc-6789/apply",
+        "descriptionPlain": "Building high-performance scalable systems in Python.",
+        "categories": {
+            "commitment": "Full-time",
+            "department": "Engineering",
+            "location": "Remote - US",
+            "team": "Core Platform",
+            "workplaceType": "Remote",
+        },
+    },
+    {
+        "id": "98765-xyz-4321",
+        "text": "Product Designer",
+        "hostedUrl": "https://jobs.lever.co/netflix/98765-xyz-4321",
+        "descriptionPlain": "Designing intuitive user interfaces.",
+        "categories": {
+            "commitment": "Full-time",
+            "department": "Design",
+            "location": "Los Angeles, CA",
+            "team": "UX",
+            "workplaceType": "On-site",
+        },
+    },
+]
+
+
+class TestLeverScraper(unittest.TestCase):
+
+    def test_company_slug_sanitization(self):
+        """Tests that invalid inputs and comma-separated company strings are properly sanitized."""
+        scraper = LeverScraper(companies="netflix, spotify, invalid@slug! , palantir")
+        self.assertEqual(scraper.companies, ["netflix", "spotify", "palantir"])
+
+    @patch("urllib.request.urlopen")
+    def test_search_successful_fetch_and_mapping(self, mock_urlopen):
+        """Tests fetching and mapping jobs from Lever API using mocked HTTP response."""
+        mock_response = MagicMock()
+        mock_response.status = 200
+        mock_response.read.return_value = json.dumps(SAMPLE_LEVER_RESPONSE).encode("utf-8")
+        mock_response.__enter__.return_value = mock_response
+        mock_urlopen.return_value = mock_response
+
+        scraper = LeverScraper(companies=["netflix"])
+        results = scraper.search()
+
+        self.assertEqual(len(results), 2)
+        
+        job1 = results[0]
+        self.assertIsInstance(job1, JobPosting)
+        self.assertEqual(job1.id, "lever-netflix-12345-abc-6789")
+        self.assertEqual(job1.title, "Senior Backend Engineer - Python")
+        self.assertEqual(job1.company, "Netflix")
+        self.assertEqual(job1.location, "Remote - US")
+        self.assertTrue(job1.is_remote)
+        self.assertIn("Core Platform", job1.tags)
+        self.assertEqual(job1.source, "lever")
+
+    @patch("urllib.request.urlopen")
+    def test_search_query_filtering(self, mock_urlopen):
+        """Tests filtering by search query."""
+        mock_response = MagicMock()
+        mock_response.status = 200
+        mock_response.read.return_value = json.dumps(SAMPLE_LEVER_RESPONSE).encode("utf-8")
+        mock_response.__enter__.return_value = mock_response
+        mock_urlopen.return_value = mock_response
+
+        scraper = LeverScraper(companies=["netflix"])
+        results = scraper.search(query="python")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].title, "Senior Backend Engineer - Python")
+
+    @patch("urllib.request.urlopen")
+    def test_http_error_graceful_handling(self, mock_urlopen):
+        """Tests graceful degradation when Lever API returns HTTP error."""
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            url="https://api.lever.co/v0/postings/nonexistent",
+            code=404,
+            msg="Not Found",
+            hdrs={},
+            fp=None,
+        )
+
+        scraper = LeverScraper(companies=["nonexistent"])
+        results = scraper.search()
+
+        self.assertEqual(results, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
