@@ -25,7 +25,7 @@ dependencies = [
 dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.24",
-  "ruff>=0.4",
+  "ruff>=0.4,<0.16",
 ]
 gui = [
   "PySide6>=6.6",

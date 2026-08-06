@@ -54,6 +54,7 @@ class JobPosting(BaseModel):
 
 
 class ScanPreset(BaseModel):
+    name: str = "default"
     remote_only: bool = False
     skill_filters: list[str] = Field(default_factory=list)
     min_score: float = 0.0
