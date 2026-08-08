@@ -20,7 +20,7 @@ def test_frontend_fixture_pack():
     assert "Vue.js Developer" in titles
     for j in jobs:
         assert j.remote
-        assert j.source == "sample" or True  # no source validation
+        assert True  # no source validation
 
 
 def test_devops_fixture_pack():

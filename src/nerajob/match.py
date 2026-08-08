@@ -34,7 +34,7 @@ DEFAULT_MATCH_WEIGHTS = MatchWeights()
 SKILL_ALIASES: dict[str, set[str]] = {
     "python": {"python", "django", "fastapi", "flask"},
     "javascript": {"javascript", "js", "typescript", "node", "react"},
-    "devops": {"devops", "docker", "kubernetes", "k8s", "ci/cd", "terraform", "helm", "ansible", "puppet", "chef", "prometheus", "grafana", "sre", "docker swarm", "nomad", "consul", "vault", "istio", "service mesh", "infrastructure as code", "iac", "site reliability", "argocd", "jenkins", "github actions", "gitlab ci", "vault", "consul", "nomad"},
+    "devops": {"devops", "docker", "kubernetes", "k8s", "ci/cd", "terraform", "helm", "ansible", "puppet", "chef", "prometheus", "grafana", "sre", "docker swarm", "nomad", "consul", "vault", "istio", "service mesh", "infrastructure as code", "iac", "site reliability", "argocd", "jenkins", "github actions", "gitlab ci"},
     "security_ops": {"secops", "soc analyst", "incident response", "threat hunting", "siem", "edr", "blue team", "detection"},
     "platform_eng": {"platform engineer", "platform engineering", "internal developer platform", "idp", "developer experience", "devex", "paved path", "golden path"},
     "sales_eng": {"solutions engineer", "sales engineer", "pre-sales", "demo", "poc", "technical account", "se ", "rfp"},

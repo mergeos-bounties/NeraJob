@@ -127,9 +127,7 @@ class GreenhouseScraper(BaseScraper):
         q = query.strip().strip("*")
         if q and q.lower() not in job.title.lower() and q.lower() not in job.description.lower():
             return False
-        if location and location.lower() not in job.location.lower():
-            return False
-        return True
+        return not (location and location.lower() not in job.location.lower())
 
     # ------------------------------------------------------------------
     # Offline fallback

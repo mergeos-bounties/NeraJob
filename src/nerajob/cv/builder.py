@@ -132,7 +132,7 @@ def write_cv_pdf(profile: Profile, target_role: str = "") -> Path | None:
                 if line.startswith("# "):
                     pdf.set_font("Helvetica", "B", 16)
                     pdf.cell(0, 10, line[2:], new_x="LMARGIN", new_y="NEXT")
-                elif line.startswith("## ") or line.startswith("### "):
+                elif line.startswith(("## ", "### ")):
                     pdf.set_font("Helvetica", "B", 14)
                     label = line[line.index(" ") + 1 :]
                     pdf.cell(0, 10, label, new_x="LMARGIN", new_y="NEXT")
