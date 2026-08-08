@@ -1,3 +1,5 @@
+from typing import Self
+
 from nerajob.scrapers import jobicy
 from nerajob.scrapers.registry import available_scrapers, get_scraper
 
@@ -45,7 +47,7 @@ def test_jobicy_http_mapping(monkeypatch) -> None:
         def __init__(self, *args: object, **kwargs: object) -> None:
             return None
 
-        def __enter__(self) -> "FakeClient":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:

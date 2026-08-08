@@ -7,6 +7,7 @@ from nerajob.scrapers.arbeitnow import ArbeitnowScraper
 from nerajob.scrapers.ashby import AshbyScraper
 from nerajob.scrapers.base import BaseScraper
 from nerajob.scrapers.findwork import FindworkScraper
+from nerajob.scrapers.himalayas import HimalayasScraper
 from nerajob.scrapers.jobicy import JobicyScraper
 from nerajob.scrapers.jooble import JoobleScraper
 from nerajob.scrapers.lever import LeverScraper
@@ -53,6 +54,7 @@ def available_scrapers() -> dict[str, BaseScraper]:
         SmartRecruitersScraper(),
         FindworkScraper(),
         AdzunaScraper(),
+        HimalayasScraper(),
     ]
     return {s.name: s for s in scrapers}
 
