@@ -23,6 +23,7 @@ from nerajob.storage import (
     save_profile,
     upsert_jobs,
 )
+from nerajob.dedupe import dedupe_jobs
 
 app = typer.Typer(help="NeraJob — scan jobs, build CV, prepare applications.", no_args_is_help=True)
 profile_app = typer.Typer(help="Manage your profile / CV source data.")
@@ -186,19 +187,10 @@ def scan_cmd(
         console.print("[yellow]No hits from live source; falling back to sample feed.[/yellow]")
         collected = get_scraper("sample").search(query=query, location=location, limit=limit)
 
-    # Dedupe across sources: prefer first occurrence, keep stable order
+    # Dedupe aggregated results before applying scan filters
     fetched_count = len(collected)
-    seen_keys: set[str] = set()
-    deduped: list[JobPosting] = []
-    for job in collected:
-        key = f"{job.title.strip().lower()}|{job.company.strip().lower()}|{job.url.strip().lower()}"
-        if key in seen_keys:
-            continue
-        seen_keys.add(key)
-        deduped.append(job)
-    collected = deduped
-    if fetched_count != len(collected):
-        console.print(f"[dim]Deduped[/dim] {fetched_count} fetched → {len(collected)} unique (dropped {fetched_count - len(collected)} duplicates)")
+    collected = dedupe_jobs(collected)
+    unique_count = len(collected)
 
     if remote_only:
         collected = [
@@ -258,8 +250,13 @@ def scan_cmd(
             f"[dim]min-salary {min_salary}[/dim] {before_s} → {len(collected)} jobs (dropped {skipped} below threshold)"
         )
 
+    saved_count = len(collected)
     merged = upsert_jobs(collected)
-    table = Table(title=f"Jobs saved ({len(collected)} new/updated, {len(merged)} total)")
+    table = Table(title=f"Jobs saved ({saved_count} new/updated, {len(merged)} total)")
+    console.print(
+        f"[dim]Scan summary[/dim] {fetched_count} fetched / "
+        f"{unique_count} unique / {saved_count} saved"
+    )
     table.add_column("ID", style="dim")
     table.add_column("Source")
     table.add_column("Title")
