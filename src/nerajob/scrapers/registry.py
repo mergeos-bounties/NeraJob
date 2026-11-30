@@ -5,6 +5,7 @@ import os
 from nerajob.scrapers.adzuna import AdzunaScraper
 from nerajob.scrapers.arbeitnow import ArbeitnowScraper
 from nerajob.scrapers.ashby import AshbyScraper
+from nerajob.scrapers.eures import EuresScraper
 from nerajob.scrapers.base import BaseScraper
 from nerajob.scrapers.findwork import FindworkScraper
 from nerajob.scrapers.jobicy import JobicyScraper
@@ -29,6 +30,7 @@ def available_scrapers() -> dict[str, BaseScraper]:
 
     Remotive: live public API; set NERAJOB_REMOTIVE_OFFLINE=1 to force offline samples.
     Arbeitnow: live public API; set NERAJOB_ARBEITNOW_OFFLINE=1 for offline samples.
+    Eures: live public API / open data; set NERAJOB_EURES_OFFLINE=1 for offline samples.
     Jobicy: live public API; set NERAJOB_JOBICY_OFFLINE=1 for offline samples.
     We Work Remotely: RSS feed; set NERAJOB_WWR_OFFLINE=1 for offline samples.
     Smart Recruiters: set NERAJOB_SMARTRECRUITERS_COMPANIES to comma-separated company IDs.
@@ -44,6 +46,7 @@ def available_scrapers() -> dict[str, BaseScraper]:
         RemoteOKScraper(),
         RemotiveScraper(),
         ArbeitnowScraper(),
+        EuresScraper(),
         JobicyScraper(),
         JoobleScraper(),
         TheMuseScraper(),
