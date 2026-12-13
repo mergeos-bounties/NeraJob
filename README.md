@@ -116,6 +116,8 @@ Full catalog (API links, env vars, bounty issues): **[docs/SOURCES.md](docs/SOUR
 | `remoteok` | [RemoteOK](https://remoteok.com) | Public JSON API | Yes | Polite User-Agent |
 | `lever` | [Lever](https://www.lever.co) public postings | Per-company JSON | Optional | `NERAJOB_LEVER_BOARD` (slug). Without it: offline sample |
 | `ashby` | [Ashby](https://www.ashbyhq.com) public board | Per-company JSON | Optional | `NERAJOB_ASHBY_BOARD` (board id). Without it: offline sample |
+| `arbeitnow` | [Arbeitnow](https://www.arbeitnow.com) | Public JSON API | Yes | `NERAJOB_ARBEITNOW_OFFLINE=1` for offline |
+| `eures` | [EURES](https://ec.europa.eu/eures) EU Open Data | Public REST API | Yes | `NERAJOB_EURES_OFFLINE=1` for offline |
 
 ```powershell
 # Offline demo / CI-friendly
@@ -131,6 +133,10 @@ nerajob scan --source lever -q engineer -n 20
 $env:NERAJOB_ASHBY_BOARD = "openai"
 nerajob scan --source ashby -q python -n 20
 
+# EU sources (Arbeitnow + EURES)
+NERAJOB_ARBEITNOW_OFFLINE=1 nerajob scan --source arbeitnow -q python -n 5
+NERAJOB_EURES_OFFLINE=1 nerajob scan --source eures -q python -n 5
+
 # Every registered scraper
 nerajob scan --all -q python -l remote -n 15
 ```
@@ -141,6 +147,8 @@ nerajob scan --all -q python -l remote -n 15
 | **remoteok** | Live adapter for RemoteOK’s public feed. On failure may fall back to `sample`. |
 | **lever** | [Postings API](https://github.com/lever/postings-api): `https://api.lever.co/v0/postings/<board>?mode=json` |
 | **ashby** | `https://api.ashbyhq.com/posting-api/job-board/<board_id>` |
+| **arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` — ~60 req/min polite; offline mode via `NERAJOB_ARBEITNOW_OFFLINE=1` |
+| **eures** | `https://ec.europa.eu/eures/eures-ms-search-job-backend/rest/search` — ~30 req/min; offline mode via `NERAJOB_EURES_OFFLINE=1` |
 
 ### Planned (roadmap + open bounties)
 
@@ -151,7 +159,6 @@ Adapters below are **not** in the registry yet. Contribute via open issues label
 | Planned | Site | Issue |
 | --- | --- | --- |
 | `remotive` | [Remotive](https://remotive.com) | [#2](https://github.com/mergeos-bounties/NeraJob/issues/2) |
-| `arbeitnow` | [Arbeitnow](https://www.arbeitnow.com) | [#3](https://github.com/mergeos-bounties/NeraJob/issues/3) |
 | `jobicy` | [Jobicy](https://jobicy.com) | [#4](https://github.com/mergeos-bounties/NeraJob/issues/4) |
 | `himalayas` | [Himalayas](https://himalayas.app) | [#5](https://github.com/mergeos-bounties/NeraJob/issues/5) |
 | `findwork` | [Findwork.dev](https://findwork.dev) | [#6](https://github.com/mergeos-bounties/NeraJob/issues/6) |
@@ -188,6 +195,135 @@ Adapters below are **not** in the registry yet. Contribute via open issues label
 | Shared HTTP client, retries, rate limit, robots-aware policy | [#18](https://github.com/mergeos-bounties/NeraJob/issues/18) |
 | `scan --all` aggregation + dedupe | [#19](https://github.com/mergeos-bounties/NeraJob/issues/19) |
 | Multi-source pack: 5+ live scrapers with CI mocks | [#22](https://github.com/mergeos-bounties/NeraJob/issues/22) |
+
+---
+
+## EU Job Sources
+
+NeraJob ships two **EU-focused** scrapers that cover the European job market comprehensively:
+
+| Source | Coverage | API Endpoint | Rate Limit | Offline Fallback |
+| --- | --- | --- | --- | --- |
+| `arbeitnow` | Germany/EU tech jobs | `https://www.arbeitnow.com/api/job-board-api` | ~60 req/min | `NERAJOB_ARBEITNOW_OFFLINE=1` |
+| `eures` | EU-wide official portal (27 countries) | `https://ec.europa.eu/eures/eures-ms-search-job-backend/rest/search` | ~30 req/min | `NERAJOB_EURES_OFFLINE=1` |
+
+Both adapters implement the `BaseScraper` protocol, return normalized `JobPosting` objects, and degrade gracefully to deterministic offline fixtures when the env flag is set or the network fails.
+
+### Arbeitnow (arbeitnow.com)
+
+**Scope:** Curated tech listings across Germany and the EU — backend, frontend, DevOps, data, security.
+
+**API:** Public JSON feed at `https://www.arbeitnow.com/api/job-board-api` (no key required). Returns paginated job objects with title, company, location, tags, description, URL, and `remote` flag.
+
+**Offline demo (CI-safe):**
+
+```bash
+NERAJOB_ARBEITNOW_OFFLINE=1 uv run python -m nerajob scan --source arbeitnow -q python -n 5
+```
+
+**Live scan (manual):**
+
+```bash
+uv run python -m nerajob scan --source arbeitnow -q python -n 20
+```
+
+**Sample offline output:**
+
+```text
+Scanning arbeitnow …
+  → 2 hits from arbeitnow
+remote-only 2 jobs
+skill-filters (python) 2 → 2 jobs
+--min-score ignored (no profile)
+                      Jobs saved (2 new/updated, 4 total)
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┓
+┃ ID             ┃ Source    ┃ Title          ┃ Company       ┃ Location       ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━┩
+│ arbeitnow-074… │ arbeitnow │ Backend        │ Arbeitnow     │ Berlin /       │
+│                │           │ Engineer       │ Demo GmbH     │ Remote         │
+│                │           │ (Python)       │               │                │
+│ arbeitnow-ff4… │ arbeitnow │ Security       │ Shield EU     │ Remote         │
+│                │           │ Engineer       │               │                │
+└────────────────┴───────────┴────────────────┴───────────────┴────────────────┘
+```
+
+**Env vars:** `NERAJOB_ARBEITNOW_OFFLINE=1` — forces offline sample data (used in CI/tests).
+
+**ToS / compliance:** Arbeitnow's public feed is intended for job search aggregation. Use a descriptive `User-Agent` (NeraJob sets `NERAJob/0.2 <contact@>`). Respect ~60 req/min polite limit. No authentication required.
+
+### EURES (European Job Mobility Portal)
+
+**Scope:** Official European Commission job portal — 3M+ vacancies across 27 EU/EEA countries, all sectors, multilingual.
+
+**API:** Open Data REST endpoint at `https://ec.europa.eu/eures/eures-ms-search-job-backend/rest/search`. POST JSON with `searchCriteria` (keywords, pagination). Returns `pubJobList` with structured fields: title, employer, location (city/country), skills/occupations, description, direct URL.
+
+**Offline demo (CI-safe):**
+
+```bash
+NERAJOB_EURES_OFFLINE=1 uv run python -m nerajob scan --source eures -q python -n 5
+```
+
+**Live scan (manual):**
+
+```bash
+uv run python -m nerajob scan --source eures -q "python backend" -l "germany" -n 20
+```
+
+**Sample offline output:**
+
+```text
+Scanning eures …
+  → 2 hits from eures
+remote-only 2 jobs
+skill-filters (python) 2 → 2 jobs
+--min-score ignored (no profile)
+                      Jobs saved (2 new/updated, 2 total)
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃ ID             ┃ Source ┃ Title           ┃ Company        ┃ Location        ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ eures-1664677… │ eures  │ Senior Python   │ EuroTech       │ Brussels /      │
+│                │        │ Developer       │ Solutions GmbH │ Remote EU       │
+│ eures-ee458f8… │ eures  │ Full Stack      │ Berlin Digital │ Berlin, Germany │
+│                │        │ Software        │ Hub            │                 │
+│                │        │ Engineer        │                │                 │
+└────────────────┴────────┴─────────────────┴────────────────┴─────────────────┘
+```
+
+**Env vars:** `NERAJOB_EURES_OFFLINE=1` — forces offline sample data (used in CI/tests).
+
+**ToS / compliance:** EURES Open Data is published under the EU Open Data Directive. Free reuse for commercial/non-commercial purposes with attribution. Respect ~30 req/min. Set a descriptive `User-Agent`. The API returns structured data — no HTML scraping needed.
+
+### Combined EU scan
+
+```bash
+# Scan both EU sources in one go
+NERAJOB_ARBEITNOW_OFFLINE=1 NERAJOB_EURES_OFFLINE=1 uv run python -m nerajob scan --source arbeitnow,eures -q python -n 10
+```
+
+Or use `--all` to hit every registered scraper (including EU sources):
+
+```bash
+NERAJOB_ARBEITNOW_OFFLINE=1 NERAJOB_EURES_OFFLINE=1 uv run python -m nerajob scan --all -q python -l remote -n 15
+```
+
+### Test coverage
+
+Both scrapers have full test suites with offline + mocked online modes:
+
+```bash
+# Run all tests (includes EURES + Arbeitnow)
+uv run pytest tests/test_arbeitnow.py tests/test_eures.py -v
+```
+
+```text
+tests/test_arbeitnow.py::test_arbeitnow_registered PASSED
+tests/test_arbeitnow.py::test_arbeitnow_offline PASSED
+tests/test_arbeitnow.py::test_arbeitnow_online_mocked PASSED
+tests/test_eures.py::test_eures_registered PASSED
+tests/test_eures.py::test_eures_offline_returns_jobs PASSED
+tests/test_eures.py::test_eures_offline_respects_query_filter PASSED
+tests/test_eures.py::test_eures_online_mocked PASSED
+```
 
 ---
 
@@ -278,8 +414,13 @@ src/nerajob/
     remoteok.py       # RemoteOK public API
     lever.py          # Lever public postings
     ashby.py          # Ashby public job board
+    arbeitnow.py      # Arbeitnow EU tech jobs API
+    eures.py          # EURES European Job Mobility Portal
   cv/builder.py
   apply/assistant.py
+tests/
+  test_arbeitnow.py   # Arbeitnow offline + mocked online
+  test_eures.py       # EURES offline + mocked online
 docs/SOURCES.md
 docs/SKILL_ALIASES.md
 docs/screenshots/
